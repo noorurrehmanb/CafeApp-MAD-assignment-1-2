@@ -1,31 +1,45 @@
 # Café Connect (Android, Java + XML)
 
-A café menu and ordering app. Assignment 2 added the authentication screens and dashboard. Assignment 3 adds adapters, a SQLite data source, menus, tabs and a navigation drawer to the same app.
+A café menu and ordering app, extended over three assignments. It works offline and syncs with a cloud database when the internet is available.
 
-## New in Assignment 3
+## New in Assignment 4
 
 | Requirement | Implementation | Files |
 |---|---|---|
-| Custom adapters | `RecyclerView` for the menu and cart, custom `ArrayAdapter` with a `ListView` for orders | `MenuAdapter`, `CartAdapter`, `OrderAdapter` |
-| Default adapter | `ArrayAdapter` with built-in Android layouts, for the offers list and the category spinner | `OffersActivity`, `ItemFormDialog` |
-| Data source | Local SQLite database through `SQLiteOpenHelper` | `CafeDbHelper` |
-| Options menu | Search, sort, add menu item, clear cart, about, logout | `DashboardActivity`, `menu/options_dashboard.xml` |
-| Context menu | Long press a menu item: edit or delete. Long press an order: mark as completed or delete | `MenuFragment`, `OrdersFragment` |
-| Popup menu | Three-dot button on a menu item: add to cart, add/remove favourite, share | `MenuFragment`, `menu/popup_item.xml` |
-| Tabs | `TabLayout` + `ViewPager2`: Home, Menu, Cart, Orders | `DashboardActivity`, `SectionsPagerAdapter` |
-| Navigation drawer | `DrawerLayout` + `NavigationView` | `DashboardActivity`, `menu/drawer_dashboard.xml` |
+| Internal content provider | One `ContentProvider` over SQLite (`/menu_items`) and SharedPreferences (`/settings`) | `CafeProvider`, `MenuRepository`, `AppSettings` |
+| Offline support and cloud sync | SQLite is always used first. Changes are uploaded to Firebase Realtime Database when the phone is online | `CloudSync`, `SyncManager`, `CloudSyncActivity` |
+| Web services | REST calls with `HttpURLConnection` and JSON parsing: TheMealDB and the Firebase REST API | `HttpClient`, `RecipesActivity` |
+| Postman API testing | Collection with 7 requests and automatic tests | `postman/CafeConnect.postman_collection.json` |
+| WebView mini browser | Address bar, search, back, forward, refresh, home. The home page is a website stored in the app | `BrowserActivity`, `assets/www` |
+| Map (optional) | OpenStreetMap embedded in a WebView, plus an intent to open a maps app | `MapActivity` |
+| Notifications and broadcast (optional) | A notification when an order is placed, and a scheduled broadcast that says it is ready | `NotificationHelper`, `OrderReadyReceiver` |
+| AI (optional) | Google ML Kit text recognition reads item names and prices from a menu photo, on the device | `ScanMenuActivity`, `MenuTextParser` |
 
-The dashboard cards from Assignment 2 are now the Home tab, and every card opens a working section.
+All new screens open from the navigation drawer.
 
-## Data source
+## How sync works
 
-SQLite database `cafe.db`, filled with 12 menu items on first use:
+1. Every change is saved in SQLite first and marked `synced = 0`.
+2. A sync starts after a change, when the dashboard opens, or when the phone reconnects.
+3. The menu is downloaded, then local changes are uploaded. If the same item changed on two phones, the newest change wins.
+4. Orders are uploaded only, as a backup. The account, cart and favourites stay on the phone.
 
-- `menu_items`: name, category, description, price, favourite
-- `cart`: item id and quantity
-- `orders`: date, items, total, completed
+## Set up the cloud database
 
-Offers and categories are arrays in `strings.xml`. The account, login state and selected offer use `SharedPreferences`. No backend or internet is needed.
+1. In the [Firebase console](https://console.firebase.google.com), create a project, then a **Realtime Database**.
+2. In its **Rules** tab, publish these rules. They are for a class demo only, because anyone with the URL can read and change this data:
+   ```json
+   { "rules": { "cafe": { ".read": true, ".write": true } } }
+   ```
+3. Copy the database URL into **Cloud Sync** in the app, then tap **Save and sync now**.
+
+The rest of the app works without this step.
+
+## Test the APIs in Postman
+
+1. Import `postman/CafeConnect.postman_collection.json`.
+2. In the collection's **Variables**, set `cloudUrl` to your database URL, with no slash at the end.
+3. Run the requests from top to bottom, or run the whole collection.
 
 ## Navigation flow
 
@@ -33,17 +47,17 @@ Offers and categories are arrays in `strings.xml`. The account, login state and 
 Splash -> Login -> Dashboard
             |        |-- Tabs:   Home | Menu | Cart | Orders
             |        |-- Drawer: Home, Menu, My Cart, My Orders (open a tab)
-            |        |           Offers, Favourites, Profile (open a screen), Logout
-            |        `-- Logout -> Login
+            |        |           Offers, Favourites
+            |        |           Cloud Sync, Recipe Ideas, Mini Browser, Café Location, Scan Menu (AI)
+            |        |           Profile, Logout
             |-> Register -> Login
             `-> Forgot Password -> Reset Password -> Login
 ```
 
-Order flow: Menu -> add to cart -> (optional) choose an offer -> Cart -> Place order -> Orders.
+## Earlier features
 
-## Assignment 2 features (still working)
-
-Splash, Login, Registration, Forgot Password, Reset Password, Dashboard cards and Profile, with input validation and light/dark colors. Authentication is simulated locally.
+- **Assignment 3:** custom and default adapters, SQLite, options, context and popup menus, tabs and navigation drawer.
+- **Assignment 2:** splash, login, registration, forgot and reset password, dashboard and profile, with validation and light/dark colors. Authentication is simulated locally.
 
 ## Demo account
 
