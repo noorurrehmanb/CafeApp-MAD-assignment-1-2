@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+    <item
+        android:id="@+id/action_search"
+        android:icon="@drawable/ic_search"
+        app:actionViewClass="androidx.appcompat.widget.SearchView"
+        app:showAsAction="always|collapseActionView"
+        android:title="@string/search" />
+    <item android:title="@string/sort_by">
+        <menu>
+            <group android:checkableBehavior="single">
+                <item
+                    android:id="@+id/sort_category"
+                    android:checked="true"
+                    android:title="@string/category" />
+                <item
+                    android:id="@+id/sort_name"
+                    android:title="@string/sort_name" />
+                <item
+                    android:id="@+id/sort_price_low"
+                    android:title="@string/sort_price_low" />
+                <item
+                    android:id="@+id/sort_price_high"
+                    android:title="@string/sort_price_high" />
+            </group>
+        </menu>
+    </item>
+    <item
+        android:id="@+id/action_add_item"
+        android:title="@string/add_item" />
+    <item
+        android:id="@+id/action_clear_cart"
+        android:title="@string/clear_cart" />
+    <item
+        android:id="@+id/action_about"
+        android:title="@string/about" />
+    <item
+        android:id="@+id/action_logout"
+        android:title="@string/btn_logout" />
+</menu>

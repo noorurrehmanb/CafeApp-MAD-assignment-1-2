@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android">
+    <group android:checkableBehavior="single">
+        <item
+            android:id="@+id/nav_home"
+            android:icon="@drawable/ic_home"
+            android:title="@string/tab_home" />
+        <item
+            android:id="@+id/nav_menu"
+            android:icon="@drawable/ic_menu"
+            android:title="@string/module_menu" />
+        <item
+            android:id="@+id/nav_cart"
+            android:icon="@drawable/ic_cart"
+            android:title="@string/module_cart" />
+        <item
+            android:id="@+id/nav_orders"
+            android:icon="@drawable/ic_orders"
+            android:title="@string/module_orders" />
+    </group>
+    <group android:id="@+id/group_more">
+        <item
+            android:id="@+id/nav_offers"
+            android:icon="@drawable/ic_offers"
+            android:title="@string/module_offers" />
+        <item
+            android:id="@+id/nav_favourites"
+            android:icon="@drawable/ic_favourite"
+            android:title="@string/module_favourites" />
+    </group>
+    <group android:id="@+id/group_services">
+        <item
+            android:id="@+id/nav_sync"
+            android:icon="@drawable/ic_cloud_sync"
+            android:title="@string/module_sync" />
+        <item
+            android:id="@+id/nav_recipes"
+            android:icon="@drawable/ic_dessert"
+            android:title="@string/module_recipes" />
+        <item
+            android:id="@+id/nav_browser"
+            android:icon="@drawable/ic_browser"
+            android:title="@string/module_browser" />
+        <item
+            android:id="@+id/nav_map"
+            android:icon="@drawable/ic_map"
+            android:title="@string/module_map" />
+        <item
+            android:id="@+id/nav_scan"
+            android:icon="@drawable/ic_scan"
+            android:title="@string/module_scan" />
+    </group>
+    <group android:id="@+id/group_account">
+        <item
+            android:id="@+id/nav_profile"
+            android:icon="@drawable/ic_profile"
+            android:title="@string/module_profile" />
+        <item
+            android:id="@+id/nav_logout"
+            android:icon="@drawable/ic_logout"
+            android:title="@string/btn_logout" />
+    </group>
+</menu>
