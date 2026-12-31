@@ -1,7 +1,10 @@
 package com.example.cafeapp;
 
+import android.app.Activity;
 import android.content.Context;
+import android.content.Intent;
 import android.content.SharedPreferences;
+import android.widget.Toast;
 
 /** Simulated local authentication using SharedPreferences (no backend). */
 public class AuthStore {
@@ -49,6 +52,15 @@ public class AuthStore {
 
     public boolean isLoggedIn() {
         return sp.getBoolean(KEY_LOGGED_IN, false);
+    }
+
+    /** Ends the session and opens Login with an empty back stack. */
+    public void logout(Activity activity) {
+        setLoggedIn(false);
+        Toast.makeText(activity, R.string.logged_out, Toast.LENGTH_SHORT).show();
+        Intent intent = new Intent(activity, LoginActivity.class);
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+        activity.startActivity(intent);
     }
 
     public String getName() {

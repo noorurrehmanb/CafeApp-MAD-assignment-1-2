@@ -16,6 +16,15 @@ public final class Validators {
         return editText.getText() == null ? "" : editText.getText().toString();
     }
 
+    /** Returns the number typed, or 0 when it is empty or not a valid number. */
+    public static int positiveInt(TextInputEditText editText) {
+        try {
+            return Integer.parseInt(text(editText));
+        } catch (NumberFormatException e) {
+            return 0;
+        }
+    }
+
     public static boolean isValidEmail(String email) {
         return Patterns.EMAIL_ADDRESS.matcher(email).matches();
     }
