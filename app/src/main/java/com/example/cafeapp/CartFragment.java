@@ -1,14 +1,19 @@
 package com.example.cafeapp;
 
+import android.content.pm.PackageManager;
+import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
 import android.widget.Button;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AlertDialog;
+import androidx.core.content.ContextCompat;
 import androidx.fragment.app.Fragment;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
@@ -17,6 +22,8 @@ import java.util.List;
 
 /** Cart tab: quantities, offer discount, total and Place Order. */
 public class CartFragment extends Fragment {
+    private static final String NOTIFICATIONS = "android.permission.POST_NOTIFICATIONS";
+
     private CafeDbHelper db;
     private OfferStore offers;
     private CartAdapter adapter;
@@ -24,6 +31,10 @@ public class CartFragment extends Fragment {
     private Button btnPlaceOrder;
     private List<CartLine> lines;
     private int total;
+
+    /** The order continues whether or not the user allows notifications. */
+    private final ActivityResultLauncher<String> askNotifications = registerForActivityResult(
+            new ActivityResultContracts.RequestPermission(), granted -> confirmOrder());
 
     public CartFragment() {
         super(R.layout.fragment_cart);
@@ -47,7 +58,7 @@ public class CartFragment extends Fragment {
         rvCart.setLayoutManager(new LinearLayoutManager(requireContext()));
         rvCart.setAdapter(adapter);
 
-        btnPlaceOrder.setOnClickListener(v -> confirmOrder());
+        btnPlaceOrder.setOnClickListener(v -> startOrder());
     }
 
     @Override
@@ -77,12 +88,28 @@ public class CartFragment extends Fragment {
         ((CartHost) requireActivity()).onCartChanged();
     }
 
+    /** Android 13 (API 33) and newer ask the user before showing notifications. */
+    private void startOrder() {
+        boolean mustAsk = Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(
+                requireContext(), NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED;
+        if (mustAsk) {
+            askNotifications.launch(NOTIFICATIONS);
+        } else {
+            confirmOrder();
+        }
+    }
+
     private void confirmOrder() {
         new AlertDialog.Builder(requireContext())
                 .setTitle(R.string.place_order)
                 .setMessage(getString(R.string.place_order_question, total))
                 .setPositiveButton(R.string.place_order, (dialog, which) -> {
-                    db.placeOrder(lines, total);
+                    long orderId = db.placeOrder(lines, total);
+                    NotificationHelper.show(requireContext(), (int) orderId,
+                            getString(R.string.order_placed),
+                            getString(R.string.order_placed_text, orderId, total));
+                    NotificationHelper.scheduleOrderReady(requireContext(), orderId);
+                    SyncManager.start(requireContext(), null);
                     offers.select(0); // an offer is used once
                     loadCart();
                     Toast.makeText(requireContext(), R.string.order_placed, Toast.LENGTH_SHORT).show();

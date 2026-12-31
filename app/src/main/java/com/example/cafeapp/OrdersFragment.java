@@ -58,6 +58,7 @@ public class OrdersFragment extends Fragment {
         } else {
             return super.onContextItemSelected(choice);
         }
+        SyncManager.start(requireContext(), null);
         loadOrders();
         return true;
     }

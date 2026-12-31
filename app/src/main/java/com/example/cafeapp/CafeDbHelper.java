@@ -11,11 +11,15 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
+import java.util.UUID;
 
-/** Data source of the app: a local SQLite database with the menu, cart and orders. */
+/**
+ * Local SQLite database with the menu, cart and orders.
+ * The uuid, updated_at, synced and deleted columns are used by CloudSync.
+ */
 public class CafeDbHelper extends SQLiteOpenHelper {
     private static final String DB_NAME = "cafe.db";
-    private static final int DB_VERSION = 1;
+    private static final int DB_VERSION = 2;
 
     public static final String SORT_CATEGORY = "category, name";
     public static final String SORT_NAME = "name";
@@ -40,20 +44,32 @@ public class CafeDbHelper extends SQLiteOpenHelper {
     public void onCreate(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE menu_items (id INTEGER PRIMARY KEY AUTOINCREMENT, "
                 + "name TEXT NOT NULL, category TEXT NOT NULL, description TEXT NOT NULL, "
-                + "price INTEGER NOT NULL, favourite INTEGER NOT NULL DEFAULT 0)");
+                + "price INTEGER NOT NULL, favourite INTEGER NOT NULL DEFAULT 0, "
+                + "uuid TEXT, updated_at INTEGER NOT NULL DEFAULT 1, "
+                + "synced INTEGER NOT NULL DEFAULT 0, deleted INTEGER NOT NULL DEFAULT 0)");
         db.execSQL("CREATE TABLE cart (item_id INTEGER PRIMARY KEY, quantity INTEGER NOT NULL)");
         db.execSQL("CREATE TABLE orders (id INTEGER PRIMARY KEY AUTOINCREMENT, "
                 + "placed_at TEXT NOT NULL, summary TEXT NOT NULL, total INTEGER NOT NULL, "
-                + "completed INTEGER NOT NULL DEFAULT 0)");
+                + "completed INTEGER NOT NULL DEFAULT 0, "
+                + "uuid TEXT, synced INTEGER NOT NULL DEFAULT 0)");
         seedMenu(db);
     }
 
+    /** Version 1 was Assignment 3. New columns are added so existing data is kept. */
     @Override
     public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
-        db.execSQL("DROP TABLE IF EXISTS menu_items");
-        db.execSQL("DROP TABLE IF EXISTS cart");
-        db.execSQL("DROP TABLE IF EXISTS orders");
-        onCreate(db);
+        if (oldVersion < 2) {
+            db.execSQL("ALTER TABLE menu_items ADD COLUMN uuid TEXT");
+            db.execSQL("ALTER TABLE menu_items ADD COLUMN updated_at INTEGER NOT NULL DEFAULT 1");
+            db.execSQL("ALTER TABLE menu_items ADD COLUMN synced INTEGER NOT NULL DEFAULT 0");
+            db.execSQL("ALTER TABLE menu_items ADD COLUMN deleted INTEGER NOT NULL DEFAULT 0");
+            db.execSQL("ALTER TABLE orders ADD COLUMN uuid TEXT");
+            db.execSQL("ALTER TABLE orders ADD COLUMN synced INTEGER NOT NULL DEFAULT 0");
+            // The 12 starter items have the same uuid on every phone
+            db.execSQL("UPDATE menu_items SET uuid = CASE WHEN id <= 12 THEN 'seed-' || id "
+                    + "ELSE lower(hex(randomblob(16))) END");
+            db.execSQL("UPDATE orders SET uuid = lower(hex(randomblob(16)))");
+        }
     }
 
     private void seedMenu(SQLiteDatabase db) {
@@ -72,60 +88,13 @@ public class CafeDbHelper extends SQLiteOpenHelper {
     }
 
     private void addSeed(SQLiteDatabase db, String name, String category, String desc, int price) {
-        CafeItem item = new CafeItem();
-        item.name = name;
-        item.category = category;
-        item.description = desc;
-        item.price = price;
-        db.insert("menu_items", null, toValues(item));
-    }
-
-    private static ContentValues toValues(CafeItem item) {
         ContentValues cv = new ContentValues();
-        cv.put("name", item.name);
-        cv.put("category", item.category);
-        cv.put("description", item.description);
-        cv.put("price", item.price);
-        cv.put("favourite", item.favourite ? 1 : 0);
-        return cv;
-    }
-
-    // ---------- Menu items ----------
-
-    /** Reads menu items that match the search text, in the given order. */
-    public List<CafeItem> getItems(String search, String sort, boolean favouritesOnly) {
-        String like = "%" + search.trim() + "%";
-        String where = "(name LIKE ? OR category LIKE ?)" + (favouritesOnly ? " AND favourite = 1" : "");
-        List<CafeItem> items = new ArrayList<>();
-        try (Cursor c = getReadableDatabase().query("menu_items",
-                new String[]{"id", "name", "category", "description", "price", "favourite"},
-                where, new String[]{like, like}, null, null, sort)) {
-            while (c.moveToNext()) {
-                CafeItem item = new CafeItem();
-                item.id = c.getLong(0);
-                item.name = c.getString(1);
-                item.category = c.getString(2);
-                item.description = c.getString(3);
-                item.price = c.getInt(4);
-                item.favourite = c.getInt(5) == 1;
-                items.add(item);
-            }
-        }
-        return items;
-    }
-
-    /** Inserts a new item (id 0) or updates the existing one. */
-    public void saveItem(CafeItem item) {
-        if (item.id == 0) {
-            item.id = getWritableDatabase().insert("menu_items", null, toValues(item));
-        } else {
-            getWritableDatabase().update("menu_items", toValues(item), "id = ?", args(item.id));
-        }
-    }
-
-    public void deleteItem(long id) {
-        getWritableDatabase().delete("menu_items", "id = ?", args(id));
-        getWritableDatabase().delete("cart", "item_id = ?", args(id));
+        cv.put("name", name);
+        cv.put("category", category);
+        cv.put("description", desc);
+        cv.put("price", price);
+        long id = db.insert("menu_items", null, cv);
+        db.execSQL("UPDATE menu_items SET uuid = 'seed-' || id WHERE id = " + id);
     }
 
     // ---------- Cart ----------
@@ -134,7 +103,8 @@ public class CafeDbHelper extends SQLiteOpenHelper {
         List<CartLine> lines = new ArrayList<>();
         try (Cursor c = getReadableDatabase().rawQuery(
                 "SELECT m.id, m.name, m.category, m.price, c.quantity "
-                        + "FROM cart c JOIN menu_items m ON m.id = c.item_id ORDER BY m.name", null)) {
+                        + "FROM cart c JOIN menu_items m ON m.id = c.item_id "
+                        + "WHERE m.deleted = 0 ORDER BY m.name", null)) {
             while (c.moveToNext()) {
                 CartLine line = new CartLine();
                 line.itemId = c.getLong(0);
@@ -171,7 +141,8 @@ public class CafeDbHelper extends SQLiteOpenHelper {
 
     public int getCartCount() {
         try (Cursor c = getReadableDatabase().rawQuery(
-                "SELECT COALESCE(SUM(quantity), 0) FROM cart", null)) {
+                "SELECT COALESCE(SUM(c.quantity), 0) FROM cart c "
+                        + "JOIN menu_items m ON m.id = c.item_id WHERE m.deleted = 0", null)) {
             return c.moveToFirst() ? c.getInt(0) : 0;
         }
     }
@@ -182,8 +153,8 @@ public class CafeDbHelper extends SQLiteOpenHelper {
 
     // ---------- Orders ----------
 
-    /** Saves the cart as an order and empties the cart, both in one transaction. */
-    public void placeOrder(List<CartLine> lines, int total) {
+    /** Saves the cart as an order and empties the cart in one transaction. Returns the order id. */
+    public long placeOrder(List<CartLine> lines, int total) {
         StringBuilder summary = new StringBuilder();
         for (CartLine line : lines) {
             if (summary.length() > 0) summary.append(", ");
@@ -194,13 +165,15 @@ public class CafeDbHelper extends SQLiteOpenHelper {
                 .format(new Date()));
         cv.put("summary", summary.toString());
         cv.put("total", total);
+        cv.put("uuid", UUID.randomUUID().toString());
 
         SQLiteDatabase db = getWritableDatabase();
         db.beginTransaction();
         try {
-            db.insertOrThrow("orders", null, cv);
+            long orderId = db.insertOrThrow("orders", null, cv);
             db.delete("cart", null, null);
             db.setTransactionSuccessful();
+            return orderId;
         } finally {
             db.endTransaction();
         }
@@ -226,11 +199,31 @@ public class CafeDbHelper extends SQLiteOpenHelper {
     public void completeOrder(long id) {
         ContentValues cv = new ContentValues();
         cv.put("completed", 1);
+        cv.put("synced", 0);
         getWritableDatabase().update("orders", cv, "id = ?", args(id));
+    }
+
+    /** True while the order exists and is not completed. */
+    public boolean isOrderOpen(long id) {
+        try (Cursor c = getReadableDatabase().rawQuery(
+                "SELECT 1 FROM orders WHERE id = ? AND completed = 0", args(id))) {
+            return c.moveToFirst();
+        }
     }
 
     public void deleteOrder(long id) {
         getWritableDatabase().delete("orders", "id = ?", args(id));
+    }
+
+    // ---------- Sync ----------
+
+    /** Number of menu and order changes not uploaded yet. */
+    public int getPendingCount() {
+        try (Cursor c = getReadableDatabase().rawQuery(
+                "SELECT (SELECT COUNT(*) FROM menu_items WHERE synced = 0) "
+                        + "+ (SELECT COUNT(*) FROM orders WHERE synced = 0)", null)) {
+            return c.moveToFirst() ? c.getInt(0) : 0;
+        }
     }
 
     private static String[] args(long id) {

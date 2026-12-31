@@ -1,6 +1,10 @@
 package com.example.cafeapp;
 
 import android.content.Intent;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
+import android.net.NetworkRequest;
 import android.os.Bundle;
 import android.view.Menu;
 import android.view.MenuItem;
@@ -30,6 +34,8 @@ public class DashboardActivity extends AppCompatActivity implements CartHost {
     public static final int TAB_MENU = 1;
     public static final int TAB_CART = 2;
     public static final int TAB_ORDERS = 3;
+    /** Intent extra: the tab to open, used by notifications. */
+    public static final String EXTRA_TAB = "tab";
 
     private static final int[] TAB_TITLES = {R.string.tab_home, R.string.module_menu,
             R.string.tab_cart, R.string.tab_orders};
@@ -44,6 +50,15 @@ public class DashboardActivity extends AppCompatActivity implements CartHost {
     private MenuItem searchItem;
     private String search = "";
     private String sort = CafeDbHelper.SORT_CATEGORY;
+
+    /** Uploads offline changes as soon as the phone is connected again. */
+    private final ConnectivityManager.NetworkCallback networkCallback =
+            new ConnectivityManager.NetworkCallback() {
+                @Override
+                public void onAvailable(@NonNull Network network) {
+                    SyncManager.start(DashboardActivity.this, null);
+                }
+            };
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -61,6 +76,34 @@ public class DashboardActivity extends AppCompatActivity implements CartHost {
         setUpDrawer(toolbar);
         setUpTabs();
         setUpBackButton();
+        if (savedInstanceState == null) openTabFrom(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        openTabFrom(intent);
+    }
+
+    private void openTabFrom(Intent intent) {
+        openTab(intent.getIntExtra(EXTRA_TAB, TAB_HOME));
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        connectivity().registerNetworkCallback(new NetworkRequest.Builder()
+                .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET).build(), networkCallback);
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        connectivity().unregisterNetworkCallback(networkCallback);
+    }
+
+    private ConnectivityManager connectivity() {
+        return (ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
     }
 
     @Override
@@ -133,15 +176,29 @@ public class DashboardActivity extends AppCompatActivity implements CartHost {
             }
         }
         if (id == R.id.nav_offers) {
-            startActivity(new Intent(this, OffersActivity.class));
+            open(OffersActivity.class);
         } else if (id == R.id.nav_favourites) {
-            startActivity(new Intent(this, FavouritesActivity.class));
+            open(FavouritesActivity.class);
+        } else if (id == R.id.nav_sync) {
+            open(CloudSyncActivity.class);
+        } else if (id == R.id.nav_recipes) {
+            open(RecipesActivity.class);
+        } else if (id == R.id.nav_browser) {
+            open(BrowserActivity.class);
+        } else if (id == R.id.nav_map) {
+            open(MapActivity.class);
+        } else if (id == R.id.nav_scan) {
+            open(ScanMenuActivity.class);
         } else if (id == R.id.nav_profile) {
-            startActivity(new Intent(this, ProfileActivity.class));
+            open(ProfileActivity.class);
         } else if (id == R.id.nav_logout) {
             store.logout(this);
         }
         return false;
+    }
+
+    private void open(Class<?> screen) {
+        startActivity(new Intent(this, screen));
     }
 
     // ---------- Options menu ----------

@@ -1,7 +1,10 @@
 package com.example.cafeapp;
 
 import android.content.Intent;
+import android.database.ContentObserver;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.ContextMenu;
 import android.view.MenuItem;
 import android.view.View;
@@ -19,7 +22,7 @@ import androidx.recyclerview.widget.RecyclerView;
 import java.util.List;
 
 /**
- * Shows menu items from SQLite in a RecyclerView.
+ * Shows menu items from the content provider in a RecyclerView.
  * Used by the Menu tab and, with favouritesOnly = true, by the Favourites screen.
  */
 public class MenuFragment extends Fragment implements MenuAdapter.Listener {
@@ -29,13 +32,21 @@ public class MenuFragment extends Fragment implements MenuAdapter.Listener {
     public static final String KEY_SORT = "sort";
     private static final String ARG_FAVOURITES = "favourites_only";
 
-    private CafeDbHelper db;
+    private MenuRepository repository;
     private MenuAdapter adapter;
     private TextView tvEmpty;
     private CafeItem selectedItem; // the item that was long-pressed
     private boolean favouritesOnly;
     private String search = "";
     private String sort = CafeDbHelper.SORT_CATEGORY;
+
+    /** Called when the provider's data changes, for example after a cloud sync. */
+    private final ContentObserver observer = new ContentObserver(new Handler(Looper.getMainLooper())) {
+        @Override
+        public void onChange(boolean selfChange) {
+            loadItems();
+        }
+    };
 
     public MenuFragment() {
         super(R.layout.fragment_menu);
@@ -53,7 +64,7 @@ public class MenuFragment extends Fragment implements MenuAdapter.Listener {
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
         favouritesOnly = requireArguments().getBoolean(ARG_FAVOURITES);
-        db = CafeDbHelper.get(requireContext());
+        repository = new MenuRepository(requireContext());
         tvEmpty = view.findViewById(R.id.tvEmpty);
         tvEmpty.setText(favouritesOnly ? R.string.empty_favourites : R.string.empty_menu);
 
@@ -73,14 +84,22 @@ public class MenuFragment extends Fragment implements MenuAdapter.Listener {
     }
 
     @Override
-    public void onResume() {
-        super.onResume();
+    public void onStart() {
+        super.onStart();
+        requireContext().getContentResolver()
+                .registerContentObserver(CafeProvider.MENU_URI, true, observer);
         loadItems();
     }
 
-    /** Reads the items from SQLite and gives them to the adapter. */
+    @Override
+    public void onStop() {
+        super.onStop();
+        requireContext().getContentResolver().unregisterContentObserver(observer);
+    }
+
+    /** Reads the items and gives them to the adapter. */
     private void loadItems() {
-        List<CafeItem> items = db.getItems(search, sort, favouritesOnly);
+        List<CafeItem> items = repository.getItems(search, sort, favouritesOnly);
         adapter.setItems(items);
         tvEmpty.setVisibility(items.isEmpty() ? View.VISIBLE : View.GONE);
     }
@@ -111,9 +130,7 @@ public class MenuFragment extends Fragment implements MenuAdapter.Listener {
             if (id == R.id.popup_add_cart) {
                 addToCart(item);
             } else if (id == R.id.popup_favourite) {
-                item.favourite = !item.favourite;
-                db.saveItem(item);
-                loadItems();
+                repository.setFavourite(item.id, !item.favourite);
             } else if (id == R.id.popup_share) {
                 shareItem(item);
             } else {
@@ -144,10 +161,8 @@ public class MenuFragment extends Fragment implements MenuAdapter.Listener {
     public boolean onContextItemSelected(@NonNull MenuItem choice) {
         if (selectedItem == null) return super.onContextItemSelected(choice);
         if (choice.getItemId() == R.id.context_edit) {
-            ItemFormDialog.show(requireContext(), selectedItem, () -> {
-                toast(getString(R.string.item_saved));
-                loadItems();
-            });
+            ItemFormDialog.show(requireContext(), selectedItem,
+                    () -> toast(getString(R.string.item_saved)));
             return true;
         } else if (choice.getItemId() == R.id.context_delete) {
             confirmDelete(selectedItem);
@@ -161,8 +176,7 @@ public class MenuFragment extends Fragment implements MenuAdapter.Listener {
                 .setTitle(R.string.delete)
                 .setMessage(getString(R.string.delete_question, item.name))
                 .setPositiveButton(R.string.delete, (dialog, which) -> {
-                    db.deleteItem(item.id);
-                    loadItems();
+                    repository.delete(item.id);
                     notifyCartChanged();
                 })
                 .setNegativeButton(R.string.cancel, null)
@@ -172,7 +186,7 @@ public class MenuFragment extends Fragment implements MenuAdapter.Listener {
     // ---------- Helpers ----------
 
     private void addToCart(CafeItem item) {
-        db.addToCart(item.id);
+        CafeDbHelper.get(requireContext()).addToCart(item.id);
         notifyCartChanged();
         toast(getString(R.string.added_to_cart, item.name));
     }

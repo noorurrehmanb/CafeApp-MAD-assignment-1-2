@@ -15,7 +15,7 @@ import com.google.android.material.textfield.TextInputLayout;
 public final class ItemFormDialog {
     private ItemFormDialog() { }
 
-    /** Pass null as the item to add a new one. */
+    /** Pass null, or an item without an id to prefill the form, to add a new item. */
     public static void show(Context context, CafeItem existing, Runnable onSaved) {
         View form = LayoutInflater.from(context).inflate(R.layout.dialog_item_form, null);
         TextInputLayout tilName = form.findViewById(R.id.tilItemName);
@@ -33,13 +33,13 @@ public final class ItemFormDialog {
 
         if (existing != null) {
             etName.setText(existing.name);
-            etPrice.setText(String.valueOf(existing.price));
+            if (existing.price > 0) etPrice.setText(String.valueOf(existing.price));
             etDescription.setText(existing.description);
-            spCategory.setSelection(categories.getPosition(existing.category));
+            spCategory.setSelection(Math.max(0, categories.getPosition(existing.category)));
         }
 
         AlertDialog dialog = new AlertDialog.Builder(context)
-                .setTitle(existing == null ? R.string.add_item : R.string.edit_item)
+                .setTitle(existing == null || existing.id == 0 ? R.string.add_item : R.string.edit_item)
                 .setView(form)
                 .setPositiveButton(R.string.save, null)
                 .setNegativeButton(R.string.cancel, null)
@@ -59,7 +59,7 @@ public final class ItemFormDialog {
             item.price = price;
             item.category = spCategory.getSelectedItem().toString();
             item.description = Validators.text(etDescription);
-            CafeDbHelper.get(context).saveItem(item);
+            new MenuRepository(context).save(item);
             dialog.dismiss();
             onSaved.run();
         });
